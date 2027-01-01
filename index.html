@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amnesia Day Planner</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:auto;padding:20px;color:#17202a;background:#fff}
+h1{margin-bottom:0}label{display:block;margin:10px 0}select,input,button,textarea{font:inherit;padding:6px}
+textarea{width:100%;box-sizing:border-box;height:150px;font-family:monospace}
+button{background:#1f3a8a;color:#fff;border:0;border-radius:6px;padding:8px 16px;margin-right:8px;cursor:pointer}
+.card{background:#eef2ff;border-radius:8px;padding:12px;margin:12px 0}
+.bar{display:flex;gap:8px;align-items:center;font-size:14px}.bar i{display:block;height:12px;background:#1f3a8a}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ccd;padding:4px 8px;text-align:left}
+small{color:#555}
+</style></head><body>
+<h1>Amnesia Day Planner</h1>
+<p>When is each dormant user's data due for erasure under India's DPDP Rules 2025? Your file stays in your browser.</p>
+<label>Platform type <select id="type"><option value="ecommerce">E-commerce</option><option value="social">Social media</option><option value="gaming">Online gaming</option></select></label>
+<label>Registered users in India <input id="users" type="number" min="0" value="25000000"></label>
+<label>"Commencement of the Rules" means
+<select id="reading"><option value="publication">13 November 2025 (publication)</option><option value="rule8">13 May 2027 (Rule 8 takes effect)</option></select></label>
+<label>CSV file <input id="file" type="file" accept=".csv"></label>
+<textarea id="csv" aria-label="CSV data"></textarea>
+<p><button id="run">Plan erasures</button><button id="sample">Load sample</button><button id="dl" hidden>Download schedule</button></p>
+<div id="out" aria-live="polite"></div>
+<p><small>Data needed for account access and certain virtual tokens is excluded, as is data another law requires you to keep. Rows marked legal_hold need human review. This is a planning aid, not legal advice.</small></p>
+<script src="engine.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const SAMPLE = 'user_id,last_contact,legal_hold\nU001,2022-03-14,no\nU002,2023-08-02,no\nU003,2024-01-19,yes\nU004,2025-06-30,no\nU005,2025-11-01,no\nU006,2026-02-10,no\nU007,2026-07-22,no\nU008,2026-12-05,no';
+let result = null;
+function add(parent, tag, text, cls) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; parent.appendChild(e); return e; }
+function run() {
+  const out = $('out'); out.textContent = ''; $('dl').hidden = true; result = null;
+  try { result = Amnesia.analyse($('csv').value, $('reading').value); }
+  catch (e) { add(out, 'p', e.message, 'card'); return; }
+  if (!Amnesia.inScope($('type').value, +$('users').value))
+    add(out, 'p', 'Below the Third Schedule threshold: the fixed 3-year rule does not apply to you. General erasure duties can still apply. Dates below are for illustration.', 'card');
+  if (!result.rows.length) add(out, 'p', 'No valid rows.', 'card');
+  else {
+    add(out, 'div', result.shared + ' of ' + result.rows.length + ' users share one clock start. Busiest erasure date: ' + result.peak[0] + ' (' + result.peak[1] + ' users).', 'card');
+    const max = result.peak[1];
+    add(out, 'h3', 'Users by erasure date');
+    Object.keys(result.byDate).sort().forEach(d => {
+      const row = add(out, 'div', null, 'bar'); add(row, 'span', d);
+      add(row, 'i').style.width = (result.byDate[d] / max * 60) + '%';
+      add(row, 'span', result.byDate[d]);
+    });
+    add(out, 'h3', 'Schedule' + (result.rows.length > 100 ? ' (first 100; download for all)' : ''));
+    const t = add(out, 'table');
+    const h = add(t, 'tr'); ['User', 'Last contact', 'Warn by', 'Erase on', 'Review'].forEach(x => add(h, 'th', x));
+    result.rows.slice(0, 100).forEach(r => { const tr = add(t, 'tr'); [r.userId, r.lastContact, r.warnBy, r.eraseOn, r.legalHold ? 'legal hold' : ''].forEach(x => add(tr, 'td', x)); });
+    $('dl').hidden = false;
+  }
+  result.errors.slice(0, 20).forEach(e => add(out, 'p', e));
+}
+$('run').onclick = run;
+$('sample').onclick = () => { $('csv').value = SAMPLE; run(); };
+$('reading').onchange = () => { if ($('csv').value) run(); };
+$('file').onchange = async e => { if (e.target.files[0]) { $('csv').value = await e.target.files[0].text(); run(); } };
+$('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Amnesia.toCSV(result.rows)], { type: 'text/csv' })); a.download = 'erasure-schedule.csv'; a.click(); URL.revokeObjectURL(a.href); };
+</script></body></html>
